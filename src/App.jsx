@@ -256,6 +256,7 @@ function RoomScreen({ onBack, initialRoom = '' }) {
     nextSocket.on('room:error', ({ message }) => alert(message))
     nextSocket.on('game:error', ({ message }) => alert(message))
     nextSocket.on('game:secret-selection', () => setPhase('secret'))
+    nextSocket.on('game:secret-ready', () => setPhase('waiting'))
     nextSocket.on('game:started', ({ currentTurn: turn, currentTarget: target, players: roomPlayers }) => {
       setCurrentTurn(turn)
       setCurrentTarget(target)
@@ -322,6 +323,7 @@ function RoomScreen({ onBack, initialRoom = '' }) {
     {nameEntered && phase === 'menu' && <><div className="setup-card"><span className="eyebrow">HOST A ROOM</span><h2>Create a private battle</h2><p>Invite up to nine friends with a unique code.</p><button className="primary-button" onClick={createRoom}>Create room</button></div><div className="setup-card"><span className="eyebrow">JOIN A ROOM</span><h2>Enter room code</h2><input className="code-input" value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} placeholder="MB-XXXX" /><button className="secondary-button" onClick={joinRoom}>Join room</button></div></>}
     {phase === 'lobby' && <div className="setup-card room-code"><span>ROOM CODE</span><strong>MB-{roomCode}</strong><button onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/?room=MB-${roomCode}`)}><Share2 size={16}/> Copy invite link</button><h2>Players ({players.length}/10)</h2>{players.map((player) => <p key={player.id}>{player.username}{player.connected ? '' : ' (offline)'}</p>)}{isHost && <button className="primary-button" onClick={startRoom}>Start match</button>}</div>}
     {phase === 'secret' && <div className="setup-card"><h2>Set your secret</h2><NumberPad label="Four-digit number" value={secret} onChange={setSecret} hidden /><button className="primary-button" disabled={!isValidNumber(secret)} onClick={lockSecret}>Lock secret</button></div>}
+    {phase === 'waiting' && <div className="setup-card"><h2>Secret locked</h2><p>Waiting for the other players to lock their secrets.</p></div>}
     {phase === 'playing' && !winner && <div className="setup-card"><h2>{socket?.id === currentTurn ? `Your turn against ${targetName}` : `Waiting for ${targetName}`}</h2><NumberPad label="Four-digit guess" value={guess} onChange={setGuess} disabled={socket?.id !== currentTurn} /><button className="primary-button" disabled={socket?.id !== currentTurn || !isValidNumber(guess)} onClick={submitGuess}>Submit guess</button>{history.length > 0 && <p>{history[history.length - 1].correctDigits} digits · {history[history.length - 1].correctPositions} positions</p>}</div>}
     {winner && <div className="setup-card"><Trophy size={42}/><h2>{winner} wins</h2><button className="primary-button" onClick={onBack}>Return home</button></div>}
   </div></ScreenHeader>
