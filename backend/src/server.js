@@ -102,8 +102,14 @@ io.on('connection', (socket) => {
     if (playerIds.length >= 2 && playerIds.every((id) => room.players[id].secret)) {
       room.state = 'PLAYER_TURN'
       room.currentTurn ||= playerIds[Math.floor(Math.random() * playerIds.length)]
-      room.currentTarget = nextPlayerId(room, room.currentTurn)
-      io.to(room.code).emit('game:started', { currentTurn: room.currentTurn, currentTarget: room.currentTarget, players: publicPlayers(room) })
+      room.targetByPlayerId = {}
+      const targetOffset = crypto.randomInt(1, playerIds.length)
+      for (let i = 0; i < playerIds.length; i += 1) {
+        room.targetByPlayerId[playerIds[i]] = playerIds[(i + targetOffset) % playerIds.length]
+      }
+      for (const playerId of playerIds) {
+        io.to(playerId).emit('game:started', { currentTurn: room.currentTurn, currentTarget: room.targetByPlayerId[playerId], players: publicPlayers(room) })
+      }
     }
   })
 
@@ -111,8 +117,8 @@ io.on('connection', (socket) => {
     const room = rooms.get(String(roomCode))
     if (!room || room.state !== 'PLAYER_TURN' || room.currentTurn !== socket.id) return socket.emit('game:error', { message: 'Guess is not allowed now' })
     if (!isValidNumber(guess)) return socket.emit('game:error', { message: 'Invalid guess' })
-    const resolvedTarget = targetId || room.currentTarget
-    if (!resolvedTarget || resolvedTarget === socket.id || !room.players[resolvedTarget]?.connected) return socket.emit('game:error', { message: 'Choose a valid target player' })
+    const resolvedTarget = room.targetByPlayerId?.[socket.id]
+    if (!resolvedTarget || resolvedTarget === socket.id || resolvedTarget !== targetId || !room.players[resolvedTarget]?.connected) return socket.emit('game:error', { message: 'Guess is for an unassigned target' })
     room.currentTarget = resolvedTarget
     room.pendingGuess = { playerId: socket.id, targetId: resolvedTarget, guess: String(guess), feedback: null }
     room.state = 'FEEDBACK_PENDING'
@@ -138,10 +144,11 @@ io.on('connection', (socket) => {
       io.to(room.code).emit('game:over', { winner: room.players[guesserId].username, winnerId: guesserId })
     } else {
       room.currentTurn = nextPlayerId(room, guesserId)
-      room.currentTarget = nextPlayerId(room, room.currentTurn)
       room.state = 'PLAYER_TURN'
       room.pendingGuess = null
-      io.to(room.code).emit('game:turn', { currentTurn: room.currentTurn, currentTarget: room.currentTarget })
+      for (const playerId of Object.keys(room.players)) {
+        io.to(playerId).emit('game:turn', { currentTurn: room.currentTurn, currentTarget: room.targetByPlayerId[playerId] })
+      }
     }
   })
 
