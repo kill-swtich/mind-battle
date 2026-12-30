@@ -248,7 +248,8 @@ function RoomScreen({ onBack, initialRoom = '' }) {
       setPlayers(roomPlayers)
       setPhase('lobby')
     })
-    nextSocket.on('room:joined', ({ players: roomPlayers }) => {
+    nextSocket.on('room:joined', ({ code, players: roomPlayers }) => {
+      if (code) setRoomCode(code)
       setPlayers(roomPlayers)
       setPhase('lobby')
     })

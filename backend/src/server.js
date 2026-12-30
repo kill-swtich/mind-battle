@@ -78,7 +78,9 @@ io.on('connection', (socket) => {
     if (room.state !== 'LOBBY') return socket.emit('room:error', { message: 'The match has already started' })
     room.players[socket.id] = { username, secret: null, ready: false, connected: true }
     socket.join(room.code)
-    io.to(room.code).emit('room:joined', { players: publicPlayers(room) })
+    const lobby = { code: room.code, players: publicPlayers(room) }
+    socket.emit('room:joined', lobby)
+    socket.to(room.code).emit('room:joined', lobby)
   })
 
   socket.on('room:start', ({ roomCode }) => {
