@@ -97,7 +97,7 @@ io.on('connection', (socket) => {
     if (!isValidNumber(secret)) return socket.emit('game:error', { message: 'Invalid secret number' })
     room.players[socket.id].secret = String(secret)
     room.players[socket.id].ready = true
-    io.to(room.code).emit('game:secret-ready', { players: publicPlayers(room) })
+    socket.emit('game:secret-ready', { players: publicPlayers(room) })
     const playerIds = Object.keys(room.players).filter((id) => room.players[id].connected)
     if (playerIds.length >= 2 && playerIds.every((id) => room.players[id].secret)) {
       room.state = 'PLAYER_TURN'
