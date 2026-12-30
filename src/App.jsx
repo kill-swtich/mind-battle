@@ -165,7 +165,7 @@ function OnlineScreen({ onBack }) {
 
   const joinMatchmaking = () => {
     setStatus('searching')
-    const nextSocket = io(serverUrl, { transports: ['websocket'] })
+    const nextSocket = io(serverUrl, { transports: ['polling', 'websocket'], reconnection: true, reconnectionAttempts: 5 })
     setSocket(nextSocket)
     const join = () => nextSocket.emit('match:join', { username })
     nextSocket.on('connect', join)
@@ -238,7 +238,7 @@ function RoomScreen({ onBack }) {
   const username = localStorage.getItem('mindbattle-name') || 'Nova'
 
   const connect = () => {
-    const nextSocket = io(serverUrl, { transports: ['websocket'] })
+    const nextSocket = io(serverUrl, { transports: ['polling', 'websocket'], reconnection: true, reconnectionAttempts: 5 })
     setSocket(nextSocket)
     nextSocket.on('room:created', ({ code, players: roomPlayers }) => {
       setRoomCode(code)
