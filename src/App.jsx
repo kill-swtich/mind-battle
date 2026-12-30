@@ -16,7 +16,8 @@ const modes = [
 ]
 
 function App() {
-  const [screen, setScreen] = useState('home')
+  const roomParam = new URLSearchParams(window.location.search).get('room')
+  const [screen, setScreen] = useState(roomParam ? 'room' : 'home')
   const [muted, setMuted] = useState(false)
   const username = localStorage.getItem('mindbattle-name') || 'Nova'
 
@@ -35,7 +36,7 @@ function App() {
       {screen === 'nearby' && <NearbyScreen onBack={() => setScreen('home')} />}
       {screen === 'cpu' && <CpuScreen onBack={() => setScreen('home')} />}
       {screen === 'online' && <OnlineScreen onBack={() => setScreen('home')} />}
-      {screen === 'room' && <RoomScreen onBack={() => setScreen('home')} />}
+      {screen === 'room' && <RoomScreen initialRoom={roomParam} onBack={() => setScreen('home')} />}
       {screen === 'history' && <InfoScreen title="Previous matches" onBack={() => setScreen('home')} />}
       {screen === 'settings' && <SettingsScreen muted={muted} setMuted={setMuted} onBack={() => setScreen('home')} />}
     </main>
@@ -222,10 +223,10 @@ function OnlineScreen({ onBack }) {
   </div></ScreenHeader>
 }
 
-function RoomScreen({ onBack }) {
+function RoomScreen({ onBack, initialRoom = '' }) {
   const [socket, setSocket] = useState(null)
   const [roomCode, setRoomCode] = useState('')
-  const [joinCode, setJoinCode] = useState('')
+  const [joinCode, setJoinCode] = useState(initialRoom ? initialRoom.toUpperCase() : '')
   const [players, setPlayers] = useState([])
   const [secret, setSecret] = useState('')
   const [guess, setGuess] = useState('')
@@ -235,9 +236,11 @@ function RoomScreen({ onBack }) {
   const [pendingGuess, setPendingGuess] = useState(null)
   const [winner, setWinner] = useState(null)
   const [history, setHistory] = useState([])
-  const username = localStorage.getItem('mindbattle-name') || 'Nova'
+  const [displayName, setDisplayName] = useState(initialRoom ? '' : localStorage.getItem('mindbattle-name') || 'Nova')
+  const [nameEntered, setNameEntered] = useState(!initialRoom)
+  const username = displayName.trim() || 'Nova'
 
-  const connect = () => {
+  const connect = (playerName = username) => {
     const nextSocket = io(serverUrl, { transports: ['polling', 'websocket'], reconnection: true, reconnectionAttempts: 5 })
     setSocket(nextSocket)
     nextSocket.on('room:created', ({ code, players: roomPlayers }) => {
@@ -245,7 +248,10 @@ function RoomScreen({ onBack }) {
       setPlayers(roomPlayers)
       setPhase('lobby')
     })
-    nextSocket.on('room:joined', ({ players: roomPlayers }) => setPlayers(roomPlayers))
+    nextSocket.on('room:joined', ({ players: roomPlayers }) => {
+      setPlayers(roomPlayers)
+      setPhase('lobby')
+    })
     nextSocket.on('room:error', ({ message }) => alert(message))
     nextSocket.on('game:error', ({ message }) => alert(message))
     nextSocket.on('game:secret-selection', () => setPhase('secret'))
@@ -289,6 +295,16 @@ function RoomScreen({ onBack }) {
     if (nextSocket.connected) join()
   }
 
+  const joinInvitedRoom = () => {
+    if (!displayName.trim()) return
+    localStorage.setItem('mindbattle-name', displayName.trim())
+    setNameEntered(true)
+    const nextSocket = socket || connect(displayName.trim())
+    const join = () => nextSocket.emit('room:join', { code: initialRoom.trim().toUpperCase(), username: displayName.trim() })
+    nextSocket.on('connect', join)
+    if (nextSocket.connected) join()
+  }
+
   const startRoom = () => socket?.emit('room:start', { roomCode })
   const lockSecret = () => isValidNumber(secret) && socket?.emit('game:secret', { roomCode, secret })
   const submitGuess = () => {
@@ -301,8 +317,9 @@ function RoomScreen({ onBack }) {
   const targetName = players.find((player) => player.id === currentTarget)?.username || 'another player'
 
   return <ScreenHeader title="Private Room" onBack={onBack}><div className="room-layout">
-    {phase === 'menu' && <><div className="setup-card"><span className="eyebrow">HOST A ROOM</span><h2>Create a private battle</h2><p>Invite up to nine friends with a unique code.</p><button className="primary-button" onClick={createRoom}>Create room</button></div><div className="setup-card"><span className="eyebrow">JOIN A ROOM</span><h2>Enter room code</h2><input className="code-input" value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} placeholder="MB-XXXX" /><button className="secondary-button" onClick={joinRoom}>Join room</button></div></>}
-    {phase === 'lobby' && <div className="setup-card room-code"><span>ROOM CODE</span><strong>MB-{roomCode}</strong><button onClick={() => navigator.clipboard?.writeText(`MB-${roomCode}`)}><Share2 size={16}/> Copy invitation</button><h2>Players ({players.length}/10)</h2>{players.map((player) => <p key={player.id}>{player.username}{player.connected ? '' : ' (offline)'}</p>)}{isHost && <button className="primary-button" onClick={startRoom}>Start match</button>}</div>}
+    {initialRoom && !nameEntered && <div className="setup-card"><span className="eyebrow">PRIVATE INVITE</span><h2>What is your name?</h2><input className="code-input" value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 24))} placeholder="Enter your name" autoFocus /><button className="primary-button" disabled={!displayName.trim()} onClick={joinInvitedRoom}>Join room</button></div>}
+    {nameEntered && phase === 'menu' && <><div className="setup-card"><span className="eyebrow">HOST A ROOM</span><h2>Create a private battle</h2><p>Invite up to nine friends with a unique code.</p><button className="primary-button" onClick={createRoom}>Create room</button></div><div className="setup-card"><span className="eyebrow">JOIN A ROOM</span><h2>Enter room code</h2><input className="code-input" value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} placeholder="MB-XXXX" /><button className="secondary-button" onClick={joinRoom}>Join room</button></div></>}
+    {phase === 'lobby' && <div className="setup-card room-code"><span>ROOM CODE</span><strong>MB-{roomCode}</strong><button onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/?room=MB-${roomCode}`)}><Share2 size={16}/> Copy invite link</button><h2>Players ({players.length}/10)</h2>{players.map((player) => <p key={player.id}>{player.username}{player.connected ? '' : ' (offline)'}</p>)}{isHost && <button className="primary-button" onClick={startRoom}>Start match</button>}</div>}
     {phase === 'secret' && <div className="setup-card"><h2>Set your secret</h2><NumberPad label="Four-digit number" value={secret} onChange={setSecret} hidden /><button className="primary-button" disabled={!isValidNumber(secret)} onClick={lockSecret}>Lock secret</button></div>}
     {phase === 'playing' && !winner && <div className="setup-card"><h2>{socket?.id === currentTurn ? `Your turn against ${targetName}` : `Waiting for ${targetName}`}</h2><NumberPad label="Four-digit guess" value={guess} onChange={setGuess} disabled={socket?.id !== currentTurn} /><button className="primary-button" disabled={socket?.id !== currentTurn || !isValidNumber(guess)} onClick={submitGuess}>Submit guess</button>{history.length > 0 && <p>{history[history.length - 1].correctDigits} digits · {history[history.length - 1].correctPositions} positions</p>}</div>}
     {winner && <div className="setup-card"><Trophy size={42}/><h2>{winner} wins</h2><button className="primary-button" onClick={onBack}>Return home</button></div>}
