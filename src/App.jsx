@@ -218,7 +218,7 @@ function OnlineScreen({ onBack }) {
     {status === 'idle' && <><div className="match-icon"><Globe2 size={38}/></div><h2>Find a random rival</h2><p>Multiple 1-v-1 matches can run at the same time.</p><button className="primary-button" onClick={joinMatchmaking}>Join matchmaking</button></>}
     {status === 'searching' && <><div className="search-radar"><span/><span/><span/></div><h2>Searching for opponent...</h2><button className="secondary-button" onClick={() => { socket?.disconnect(); setSocket(null); setStatus('idle') }}>Cancel matchmaking</button></>}
     {status === 'secret' && <><Trophy size={42}/><h2>Opponent found</h2><NumberPad label="Set your secret number" value={secret} onChange={setSecret} hidden /><button className="primary-button" disabled={!isValidNumber(secret)} onClick={submitSecret}>Lock secret</button></>}
-    {status === 'playing' && !winner && <><h2>{socket?.id === currentTurn ? `Your turn against ${targetName}` : `Waiting for ${targetName}`}</h2><NumberPad label="Four-digit guess" value={guess} onChange={setGuess} disabled={socket?.id !== currentTurn} /><button className="primary-button" disabled={socket?.id !== currentTurn || !isValidNumber(guess)} onClick={submitGuess}>Submit guess</button><div className="history-panel multiplayer-history"><h3>Guess history</h3><div className="history-head"><span>Turn</span><span>Guess</span><span>Digits</span><span>Place</span></div>{history.map((item, index) => <div className="history-row" key={`${item.guess}-${index}`}><span>{index + 1}</span><strong>{item.guess}</strong><span>{item.correctDigits}</span><span>{item.correctPositions}</span></div>)}{!history.length && <p className="empty-history">No guesses yet</p>}</div></>}
+    {status === 'playing' && !winner && <><h2>{socket?.id === currentTurn ? `Your turn against ${targetName}` : `Waiting for ${targetName}`}</h2><NumberPad label="Four-digit guess" value={guess} onChange={setGuess} disabled={socket?.id !== currentTurn} /><button className="primary-button" disabled={socket?.id !== currentTurn || !isValidNumber(guess)} onClick={submitGuess}>Submit guess</button><MultiplayerGuessTables history={history} players={players} currentPlayerId={socket?.id} /></>}
     {winner && <><Trophy size={42}/><h2>{winner} wins</h2><button className="primary-button" onClick={onBack}>Return home</button></>}
   </div></ScreenHeader>
 }
@@ -326,9 +326,30 @@ function RoomScreen({ onBack, initialRoom = '' }) {
     {phase === 'lobby' && <div className="setup-card room-code"><span>ROOM CODE</span><strong>{roomCode}</strong><button onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/?room=${roomCode}`)}><Share2 size={16}/> Copy invite link</button><h2>Players ({players.length}/10)</h2>{players.map((player) => <p key={player.id}>{player.username}{player.connected ? '' : ' (offline)'}</p>)}{isHost && <button className="primary-button" onClick={startRoom}>Start match</button>}</div>}
     {phase === 'secret' && <div className="setup-card"><h2>Set your secret</h2><NumberPad label="Four-digit number" value={secret} onChange={setSecret} hidden /><button className="primary-button" disabled={!isValidNumber(secret)} onClick={lockSecret}>Lock secret</button></div>}
     {phase === 'waiting' && <div className="setup-card"><h2>Secret locked</h2><p>Waiting for the other players to lock their secrets.</p></div>}
-    {phase === 'playing' && !winner && <div className="setup-card multiplayer-play"><h2>{socket?.id === currentTurn ? `Your turn against ${targetName}` : `Waiting for ${targetName}`}</h2><NumberPad label="Four-digit guess" value={guess} onChange={setGuess} disabled={socket?.id !== currentTurn} /><button className="primary-button" disabled={socket?.id !== currentTurn || !isValidNumber(guess)} onClick={submitGuess}>Submit guess</button><div className="history-panel multiplayer-history"><h3>Guess history</h3><div className="history-head"><span>Turn</span><span>Guess</span><span>Digits</span><span>Place</span></div>{history.map((item, index) => <div className="history-row" key={`${item.guess}-${index}`}><span>{index + 1}</span><strong>{item.guess}</strong><span>{item.correctDigits}</span><span>{item.correctPositions}</span></div>)}{!history.length && <p className="empty-history">No guesses yet</p>}</div></div>}
+    {phase === 'playing' && !winner && <div className="setup-card multiplayer-play"><h2>{socket?.id === currentTurn ? `Your turn against ${targetName}` : `Waiting for ${targetName}`}</h2><NumberPad label="Four-digit guess" value={guess} onChange={setGuess} disabled={socket?.id !== currentTurn} /><button className="primary-button" disabled={socket?.id !== currentTurn || !isValidNumber(guess)} onClick={submitGuess}>Submit guess</button><MultiplayerGuessTables history={history} players={players} currentPlayerId={socket?.id} /></div>}
     {winner && <div className="setup-card"><Trophy size={42}/><h2>{winner} wins</h2><button className="primary-button" onClick={onBack}>Return home</button></div>}
   </div></ScreenHeader>
+}
+
+function MultiplayerGuessTables({ history, players, currentPlayerId }) {
+  const nameFor = (id) => players.find((player) => player.id === id)?.username || 'Player'
+  const myGuesses = history.filter((item) => item.guesserId === currentPlayerId)
+  const againstMySecret = history.filter((item) => item.targetId === currentPlayerId)
+  const tableHead = <div className="party-history-head"><span>Player / Guess</span><span>Digits</span><span>Place</span></div>
+  return <div className="party-history-grid">
+    <div className="history-panel multiplayer-history">
+      <h3>My guesses</h3>
+      {tableHead}
+      {myGuesses.map((item, index) => <div className="party-history-row" key={`mine-${item.guess}-${index}`}><strong>{nameFor(item.targetId)} · {item.guess}</strong><span>{item.correctDigits}</span><span>{item.correctPositions}</span></div>)}
+      {!myGuesses.length && <p className="empty-history">No guesses yet</p>}
+    </div>
+    <div className="history-panel multiplayer-history">
+      <h3>Guesses against my secret</h3>
+      {tableHead}
+      {againstMySecret.map((item, index) => <div className="party-history-row" key={`against-${item.guess}-${index}`}><strong>{nameFor(item.guesserId)} · {item.guess}</strong><span>{item.correctDigits}</span><span>{item.correctPositions}</span></div>)}
+      {!againstMySecret.length && <p className="empty-history">No guesses yet</p>}
+    </div>
+  </div>
 }
 
 function ScreenHeader({ title, onBack, children }) { return <div className="sub-screen"><header className="game-header"><button className="icon-button" onClick={onBack}><ArrowLeft size={20} /></button><div><span className="eyebrow">MIND BATTLE</span><strong>{title}</strong></div></header>{children}</div> }
